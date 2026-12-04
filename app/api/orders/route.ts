@@ -1,0 +1,260 @@
+import { NextResponse } from "next/server";
+import mongoose from "mongoose";
+
+import { PERMISSIONS } from "@/lib/auth/permissions";
+import { requireAuth } from "@/lib/auth/require-auth";
+import { createOrderSchema } from "@/lib/validators/orderValidate";
+import { Order } from "@/models/Orders";
+import { Product } from "@/models/Products";
+import { Counter } from "@/models/Counter";
+import { connectDB } from "@/lib/db";
+
+const jsonError = (
+  message: string,
+  status: number,
+  extra: Record<string, unknown> = {},
+) =>
+  NextResponse.json(
+    { success: false, message, ...extra },
+    { status },
+  );
+
+export async function GET(request: Request) {
+  try {
+    const { user, membership } = await requireAuth();
+
+    if (!user?._id) {
+      return jsonError("Authentication required.", 401);
+    }
+
+    if (
+      !membership ||
+      !membership.permissions.includes(PERMISSIONS.ORDERS_READ)
+    ) {
+      return jsonError("You do not have permission to read orders.", 403);
+    }
+
+    const shopId = membership.shopId;
+
+    if (!shopId || !mongoose.isValidObjectId(shopId)) {
+      return jsonError("Invalid shop membership.", 403);
+    }
+
+    await connectDB();
+
+    const { searchParams } = new URL(request.url);
+
+    const page = Math.max(
+      1,
+      Number.parseInt(searchParams.get("page") || "1", 10) || 1,
+    );
+
+    const limit = Math.min(
+      100,
+      Math.max(
+        1,
+        Number.parseInt(searchParams.get("limit") || "10", 10) || 10,
+      ),
+    );
+
+    const skip = (page - 1) * limit;
+
+    const filter = { shopId: new mongoose.Types.ObjectId(shopId) };
+
+    const [orders, totalOrders] = await Promise.all([
+      Order.find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+
+      Order.countDocuments(filter),
+    ]);
+
+    const totalPages = Math.ceil(totalOrders / limit);
+
+    return NextResponse.json(
+      {
+        success: true,
+        message: "All orders fetched successfully.",
+        data: orders,
+        pagination: {
+          currentPage: page,
+          limit,
+          totalOrders,
+          totalPages,
+          hasNextPage: page < totalPages,
+          hasPrevPage: page > 1,
+        },
+      },
+      { status: 200 },
+    );
+  } catch (error) {
+    console.error("Fetch orders failed:", error);
+
+    return jsonError("Internal server error.", 500);
+  }
+}
+
+
+export async function POST(req: Request) {
+  try {
+    const { user, membership } = await requireAuth();
+
+    if (!user?._id) {
+      return jsonError("Authentication required.", 401);
+    }
+
+    if (
+      !membership ||
+      !membership.permissions.includes(PERMISSIONS.ORDERS_CREATE)
+    ) {
+      return jsonError("You do not have permission to create orders.", 403);
+    }
+
+    const shopId = membership.shopId;
+
+    if (!shopId || !mongoose.isValidObjectId(shopId)) {
+      return jsonError("Invalid shop membership.", 403);
+    }
+
+    let body: unknown;
+
+    try {
+      body = await req.json();
+    } catch {
+      return jsonError("Request body must be valid JSON.", 400);
+    }
+
+    const parsed = createOrderSchema.safeParse(body);
+
+    if (!parsed.success) {
+      return jsonError("Invalid order request.", 400, {
+        errors: parsed.error.flatten().fieldErrors,
+      });
+    }
+
+    await connectDB();
+
+    console.log("🚀 ~ POST ~ parsed:", parsed.data)
+    const { items, customer, paymentMethod, discountPercent, taxPercent, notes } =
+      parsed.data;
+
+    // Aggregate duplicate product IDs to avoid inconsistent line items.
+    const quantities = new Map<string, number>();
+
+    for (const item of items) {
+      quantities.set(
+        item.productId,
+        (quantities.get(item.productId) ?? 0) + item.quantity,
+      );
+    }
+
+    const productIds = [...quantities.keys()];
+
+    // Only allow products belonging to this shop.
+    const products = await Product.find({
+      _id: { $in: productIds },
+      shopId,
+    })
+      .select("_id name sellingPrice")
+      .lean();
+
+    if (products.length !== productIds.length) {
+      return jsonError(
+        "One or more products do not exist or are not available in this shop.",
+        400,
+      );
+    }
+
+    const productMap = new Map(
+      products.map((product) => [String(product._id), product]),
+    );
+
+    const orderItems = productIds.map((productId) => {
+      const product = productMap.get(productId);
+
+      if (
+        !product ||
+        !Number.isFinite(product.sellingPrice) ||
+        product.sellingPrice < 0
+      ) {
+        throw new Error("INVALID_PRODUCT_PRICE");
+      }
+
+      const quantity = quantities.get(productId)!;
+      const unitPrice = product.sellingPrice;
+      const total = Math.round(unitPrice * quantity * 100) / 100;
+
+      return {
+        productId: product._id,
+        productName: product.name,
+        quantity,
+        unitPrice,
+        total,
+      };
+    });
+
+    const subtotal = Math.round(
+      orderItems.reduce((sum, item) => sum + item.total, 0) * 100,
+    ) / 100;
+
+    const discount = Math.round(
+      subtotal * (discountPercent / 100) * 100,
+    ) / 100;
+
+    const taxableAmount = Math.max(0, subtotal - discount);
+
+    const tax = Math.round(
+      taxableAmount * (taxPercent / 100) * 100,
+    ) / 100;
+
+    const total = Math.round((taxableAmount + tax) * 100) / 100;
+
+    // A single atomic increment per shop.
+    const counter = await Counter.findOneAndUpdate(
+      { _id: `order:${shopId}` },
+      { $inc: { seq: 1 } },
+      { new: true, upsert: true, setDefaultsOnInsert: true },
+    );
+
+    console.log("🚀 ~ POST ~ notes:", notes)
+    const order = await Order.create({
+      shopId,
+      orderNumber: counter.seq,
+      items: orderItems,
+      customer,
+      subtotal,
+      discount,
+      tax,
+      total,
+      paymentMethod,
+      notes,
+      createdBy: user._id,
+    });
+
+    return NextResponse.json(
+      {
+        success: true,
+        message: "Order created successfully.",
+        data: order,
+      },
+      { status: 201 },
+    );
+  } catch (error) {
+    console.error("Create order failed:", error);
+
+    if (
+      error instanceof Error &&
+      error.message === "INVALID_PRODUCT_PRICE"
+    ) {
+      return jsonError("A product has an invalid price.", 400);
+    }
+
+    if (error instanceof mongoose.Error.ValidationError) {
+      return jsonError("Order validation failed.", 400);
+    }
+
+    return jsonError("Internal server error.", 500);
+  }
+}
