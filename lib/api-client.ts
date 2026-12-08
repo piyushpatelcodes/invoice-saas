@@ -5,6 +5,7 @@ import { AUTH_COOKIE_NAME } from "./auth/cookie";
 
 const ApiErrorSchema = z.object({
   message: z.string().optional(),
+  success: z.boolean().optional(),
 });
 
 export class ApiError extends Error {
@@ -24,7 +25,7 @@ export async function apiRequest<T>(
 ): Promise<T> {
   const cookieStore = await cookies();
   const isDemoMode =
-  cookieStore.get("demo_mode")?.value === "true";
+  cookieStore.get(DEMO_MODE_KEY)?.value === "true";
   if (
     isDemoMode
   ) {
@@ -66,16 +67,25 @@ export async function apiRequest<T>(
   });
 
   if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const parsed = ApiErrorSchema.safeParse(body);
+  const body: unknown = await response.json().catch(() => null);
 
-    throw new ApiError(
-      parsed.success
-        ? parsed.data.message ?? "Request failed"
-        : "Request failed",
-      response.status,
-    );
+  const parsed = ApiErrorSchema.safeParse(body);
+
+  let message = "Something went wrong. Please try again.";
+
+  if (parsed.success && parsed.data.message) {
+    message = parsed.data.message;
+  } else if (
+    typeof body === "object" &&
+    body !== null &&
+    "message" in body &&
+    typeof body.message === "string"
+  ) {
+    message = body.message;
   }
+
+  throw new ApiError(message, response.status);
+}
 
   if (response.status === 204) {
     return undefined as T;

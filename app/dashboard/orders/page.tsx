@@ -6,11 +6,13 @@ import { createReceiptQr } from "@/lib/GenerateQrCode";
 import { apiRequest } from "@/lib/api-client";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/require-auth";
+import { toast } from "@yusufceng1z/ding";
+import Image from "next/image";
 
 // mock data
 const mockorders: Order[] = [
   {
-    _id:"dfdasdadadad",
+    _id: "dfdasdadadad",
     customer: {
       name: "Rahul Sharma",
       phone: "9876543210",
@@ -52,7 +54,7 @@ const mockorders: Order[] = [
   },
 
   {
-    _id:"gsgwtgwgswgswg",
+    _id: "gsgwtgwgswgswg",
     customer: {
       name: "Priya Verma",
       phone: "9876543211",
@@ -87,7 +89,7 @@ const mockorders: Order[] = [
   },
 
   {
-    _id:"fesgfsgs",
+    _id: "fesgfsgs",
     customer: {
       name: "Amit Singh",
       phone: "9876543212",
@@ -129,7 +131,7 @@ const mockorders: Order[] = [
   },
 
   {
-    _id:"dsgdsgsgag",
+    _id: "dsgdsgsgag",
     customer: {
       name: "Neha Patel",
       phone: "9876543213",
@@ -164,7 +166,7 @@ const mockorders: Order[] = [
   },
 
   {
-    _id:"dfsfdsfdsfsfs",
+    _id: "dfsfdsfdsfsfs",
     customer: {
       name: "Vikas Gupta",
       phone: "9876543214",
@@ -209,9 +211,13 @@ const mockorders: Order[] = [
 const OrdersResponseSchema = z.object({
   success: z.boolean(),
   message: z.string(),
-  data: z.array(z.object({
-    _id: z.string(),
-  }).passthrough()),
+  data: z.array(
+    z
+      .object({
+        _id: z.string(),
+      })
+      .passthrough(),
+  ),
   pagination: z.object({
     currentPage: z.number(),
     limit: z.number(),
@@ -223,41 +229,50 @@ const OrdersResponseSchema = z.object({
 });
 
 export default async function AllOrdersPage() {
-   const user = await requireUser();
+  const user = await requireUser();
   const receiptId = "RCP-03112003";
- const cookieStore = await cookies();
-  const isDemoMode =
-    cookieStore.get(DEMO_MODE_KEY)?.value === "true";
-
-   const [qrdata, orders] = await Promise.all([
+  const cookieStore = await cookies();
+  const isDemoMode = cookieStore.get(DEMO_MODE_KEY)?.value === "true";
+  const [qrResult, ordersResult] = await Promise.allSettled([
     createReceiptQr(receiptId),
-     isDemoMode
+
+    isDemoMode
       ? Promise.resolve(mockorders)
-      : apiRequest(
-      "/api/orders?page=1&limit=10",
-      OrdersResponseSchema,
-      {
-        method: "GET",
-        cache: "no-store",
-      },
-    ).then((response) => response.data as Order[]),
+      : apiRequest("/api/orders?page=1&limit=10", OrdersResponseSchema, {
+          method: "GET",
+          cache: "no-store",
+        }).then((response) => response.data as Order[]),
   ]);
 
+  const qrdata = qrResult.status === "fulfilled" ? qrResult.value : null;
 
+  const orders = ordersResult.status === "fulfilled" ? ordersResult.value : [];
+
+  const ordersError =
+    ordersResult.status === "rejected"
+      ? ordersResult.reason instanceof Error
+        ? ordersResult.reason.message
+        : "Unable to load orders."
+      : null;
 
   return (
-    <main className="w-full">
-      <Filters
-        visible={[
-          "search",
-          "status",
-          "price",
-          "dateRange",
-        ]}
-      />
+    <div>
+      {ordersError && (
+        <div className="mb-4 rounded-lg border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-400">
+          {ordersError}
+        </div>
+      )}
 
-      {/* <OrdersTable receiptId={receiptId} qrDataUrl={qrdata?.qrDataUrl}/> */}
-      <OrdersTable data={orders}  qrDataUrl={qrdata?.qrDataUrl}/>
-    </main>
+      <main className="w-full">
+        <Filters visible={["search", "status", "price", "dateRange"]} />
+
+        {/* <OrdersTable receiptId={receiptId} qrDataUrl={qrdata?.qrDataUrl}/> */}
+        {orders.length === 0 && !ordersError ? (
+          <p>No orders found.</p>
+        ) : (
+          <OrdersTable data={orders} qrDataUrl={qrdata?.qrDataUrl} />
+        )}
+      </main>
+    </div>
   );
 }

@@ -1,8 +1,10 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  FiAlertTriangle,
   FiCalendar,
   FiCheck,
   FiCheckCircle,
@@ -10,6 +12,7 @@ import {
   FiCopy,
   FiGlobe,
   FiHash,
+  FiLogOut,
   FiMail,
   FiMapPin,
   FiPhone,
@@ -132,6 +135,7 @@ export function InfoItem({
 
 import type { IconType } from "react-icons";
 import { toast } from "@yusufceng1z/ding-react";
+import { logoutAction } from "@/lib/actions";
 
 interface SectionHeaderProps {
   title: string;
@@ -171,8 +175,8 @@ export default function ProfilePage() {
 
   const fetchShop = useCallback(async (signal?: AbortSignal) => {
     try {
-      // setLoading(true);
-      // setError(null);
+      setLoading(true);
+      setError(null);
 
       const response = await fetch("/api/shops", {
         method: "GET",
@@ -198,20 +202,20 @@ export default function ProfilePage() {
         throw new Error("Invalid shop response received.");
       }
 
-      // setShop(result.data);
+      setShop(result.data);
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") {
         return;
       }
 
-      // setError(
-      //   err instanceof Error
-      //     ? err.message
-      //     : "Something went wrong."
-      // );
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong."
+      );
     } finally {
       if (!signal?.aborted) {
-        // setLoading(false);
+        setLoading(false);
       }
     }
   }, []);
@@ -224,6 +228,18 @@ export default function ProfilePage() {
     return () => controller.abort();
   }, [fetchShop]);
 
+  
+const handleLogout = async () => {
+    await toast.promise(logoutAction(), {
+      loading: "Logging out...",
+      success: "Logged out successfully!",
+      error: "Unable to logout.",
+    });
+    window.location.replace("/login")
+};
+
+
+  
   if (loading) {
     return (
       <main className="min-h-screen  px-4 py-8  sm:px-6 lg:px-8">
@@ -477,6 +493,65 @@ const initials =
             />
           </div>
         </section>
+
+        {/* logout section */}
+    
+<section className="overflow-hidden rounded-2xl border border-red-200/70 bg-white shadow-sm dark:border-red-900/50 dark:bg-gray-900">
+
+  {/* Header */}
+  <div className="border-b border-red-100 px-5 py-5 dark:border-red-900/40 sm:px-7 bg-red-500/10">
+    <div className="flex items-center gap-3 ">
+      <div className="flex size-10 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400">
+        <FiAlertTriangle size={19} />
+      </div>
+
+      <div>
+        <h3 className="text-sm font-bold text-gray-900 dark:text-white">
+          Danger Zone
+        </h3>
+        <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+          Manage sensitive account actions.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  {/* Logout action */}
+  <div className="p-5 sm:p-7 ">
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+
+      <div className="flex items-start gap-3">
+        <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+          <FiLogOut size={17} />
+        </div>
+
+        <div>
+          <p className="text-sm font-semibold text-gray-900 dark:text-white">
+            Sign out of your account
+          </p>
+
+          <p className="mt-1 max-w-md text-xs leading-5 text-gray-500 dark:text-gray-400">
+            End your current session on this device. You&apos;ll need to sign in again to access your account.
+          </p>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={handleLogout}
+        className="cursor-pointer inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-5 text-xs font-semibold text-red-600 shadow-sm transition-all hover:border-red-300 hover:bg-red-100 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-900/60 dark:bg-red-500/10 dark:text-red-400 dark:hover:border-red-800 dark:hover:bg-red-500/20"
+      >
+      
+          <FiLogOut size={15} />
+        
+
+      Logout
+      </button>
+
+    </div>
+  </div>
+</section>
+
 
         {/* Footer */}
         <div className="flex flex-col gap-2 border-t border-gray-200 py-5 text-center dark:border-gray-800 sm:flex-row sm:items-center sm:justify-between sm:text-left">

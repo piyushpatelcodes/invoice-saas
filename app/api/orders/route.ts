@@ -92,6 +92,13 @@ export async function GET(request: Request) {
   } catch (error) {
     console.error("Fetch orders failed:", error);
 
+     if (
+      error instanceof Error &&
+      error.message === "FORBIDDEN"
+    ) {
+      return jsonError("Your account may not have been approved or activated yet, or you may not have the required permissions to access this resource. Please contact support if you need assistance.", 400);
+    }
+
     return jsonError("Internal server error.", 500);
   }
 }
