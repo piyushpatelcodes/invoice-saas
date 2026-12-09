@@ -8,6 +8,9 @@ import { Order } from "@/models/Orders";
 import { Product } from "@/models/Products";
 import { Counter } from "@/models/Counter";
 import { connectDB } from "@/lib/db";
+import { getBusinessDate } from "@/lib/analytics/business-date";
+import { Shop } from "@/models/Shop";
+import { rebuildDailyAnalytics } from "@/lib/analytics/rebuild-daily-analytics";
 
 const jsonError = (
   message: string,
@@ -42,34 +45,83 @@ export async function GET(request: Request) {
 
     await connectDB();
 
-    const { searchParams } = new URL(request.url);
+   const searchParams = new URL(request.url).searchParams;
 
-    const page = Math.max(
-      1,
-      Number.parseInt(searchParams.get("page") || "1", 10) || 1,
-    );
+const page = Math.max(1, Number(searchParams.get("page")) || 1);
+const limit = Math.max(1, Number(searchParams.get("limit")) || 10);
 
-    const limit = Math.min(
-      100,
-      Math.max(
-        1,
-        Number.parseInt(searchParams.get("limit") || "10", 10) || 10,
-      ),
-    );
+const search = searchParams.get("search");
+const status = searchParams.get("status");
+const dateFrom = searchParams.get("dateFrom");
+const dateTo = searchParams.get("dateTo");
 
-    const skip = (page - 1) * limit;
+const query: Record<string, any> = {
+  shopId: shopId,
+};
 
-    const filter = { shopId: new mongoose.Types.ObjectId(shopId) };
+// Search
+if (search) {
+  query.$or = [
+    {
+      orderNumber: Number(search.replace(/\D/g, "")),
+    },
+    {
+      "customer.name": {
+        $regex: search,
+        $options: "i",
+      },
+    },
+  ];
+}
 
-    const [orders, totalOrders] = await Promise.all([
-      Order.find(filter)
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit)
-        .lean(),
+// Payment status
+if (status && status !== "all status") {
+  query.paymentStatus = status;
+}
 
-      Order.countDocuments(filter),
-    ]);
+// Date range
+if (dateFrom || dateTo) {
+  query.orderedAt = {};
+
+  if (dateFrom) {
+    query.orderedAt.$gte = new Date(`${dateFrom}T00:00:00.000Z`);
+  }
+
+  if (dateTo) {
+    const end = new Date(`${dateTo}T00:00:00.000Z`);
+    end.setUTCDate(end.getUTCDate() + 1);
+
+    query.orderedAt.$lt = end;
+  }
+}
+
+// price range
+const minPrice = searchParams.get("minPrice");
+const maxPrice = searchParams.get("maxPrice");
+
+// Price filter
+if (minPrice !== null || maxPrice !== null) {
+  query.total = {};
+
+  if (minPrice !== null) {
+    query.total.$gte = Number(minPrice);
+  }
+
+  if (maxPrice !== null) {
+    query.total.$lte = Number(maxPrice);
+  }
+}
+
+// Pagination
+const [data, totalOrders] = await Promise.all([
+  Order.find(query)
+    .sort({ orderedAt: -1 })
+    .skip((page - 1) * limit)
+    .limit(limit)
+    .lean(),
+
+  Order.countDocuments(query),
+]);
 
     const totalPages = Math.ceil(totalOrders / limit);
 
@@ -77,7 +129,7 @@ export async function GET(request: Request) {
       {
         success: true,
         message: "All orders fetched successfully.",
-        data: orders,
+        data: data,
         pagination: {
           currentPage: page,
           limit,
@@ -239,6 +291,21 @@ export async function POST(req: Request) {
       notes,
       createdBy: user._id,
     });
+
+      const shop = await Shop.findById(shopId)
+        .select("timezone");
+
+    const businessDate = getBusinessDate(
+        order.createdAt,
+        shop.timezone
+      );
+
+      await rebuildDailyAnalytics({
+        shopId,
+        date: businessDate,
+        timezone: shop.timezone,
+      });
+
 
     return NextResponse.json(
       {

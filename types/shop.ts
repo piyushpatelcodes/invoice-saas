@@ -1,3 +1,4 @@
+import { z } from "zod";
 
 export type ShopResponse = {
   success: boolean;
@@ -35,3 +36,56 @@ createdAt: string;
 
 }
 
+
+
+const PaymentBreakdownSchema = z.object({
+  method: z.string(),
+  amount: z.number(),
+  count: z.number(),
+});
+
+const ProductBreakdownSchema = z.object({
+  productId: z.string(),
+  productName: z.string(),
+  quantitySold: z.number(),
+  revenue: z.number(),
+});
+
+const DailyAnalyticsSchema = z.object({
+  date: z.string(),
+  totalSales: z.number(),
+  totalOrders: z.number(),
+  totalItemsSold: z.number(),
+  totalDiscount: z.number(),
+  totalTax: z.number(),
+
+  paymentBreakdown: z.array(PaymentBreakdownSchema).default([]),
+  productBreakdown: z.array(ProductBreakdownSchema).default([]),
+});
+
+export const AnalyticsResponseSchema = z.object({
+  success: z.boolean(),
+
+  data: z.object({
+    shopId: z.string(),
+    currency: z.string(),
+    timezone: z.string(),
+
+    from: z.string(),
+    to: z.string(),
+
+    totals: z.object({
+      totalSales: z.number(),
+      totalOrders: z.number(),
+      totalItemsSold: z.number(),
+      totalDiscount: z.number(),
+      totalTax: z.number(),
+    }),
+
+    days: z.array(DailyAnalyticsSchema),
+  }),
+});
+
+export type AnalyticsResponse = z.infer<
+  typeof AnalyticsResponseSchema
+>;

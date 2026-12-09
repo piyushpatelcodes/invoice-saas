@@ -18,6 +18,9 @@ import {
   PAYMENT_STATUSES,
   PAYMENT_TRANSITIONS,
 } from "@/constants";
+import { getBusinessDate } from "@/lib/analytics/business-date";
+import { rebuildDailyAnalytics } from "@/lib/analytics/rebuild-daily-analytics";
+import { Shop } from "@/models/Shop";
 
 // --------------------------------------------------
 // Helpers
@@ -368,6 +371,22 @@ if (
       // 8. Validate and save
 
       await order.save({ session });
+
+       const shop = await Shop.findById(shopId)
+        .select("timezone")
+        .session(session);
+
+       const affectedDate = getBusinessDate(
+        order.createdAt,
+        shop.timezone
+      );
+
+       await rebuildDailyAnalytics({
+        shopId,
+        date: affectedDate,
+        timezone: shop.timezone,
+        session,
+      });
 
       updatedOrder = order.toObject();
     });
