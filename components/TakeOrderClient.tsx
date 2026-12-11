@@ -165,6 +165,12 @@ const handlePlaceOrder = async (
 
         paymentMethod: details.paymentMethod,
         notes: details.notes,
+        discountType: details.discountType,
+      discountValue: Number(details.discountValue),
+
+      // Tax
+      taxType: details.taxType,
+      taxValue: Number(details.taxValue),
       }),
     }).then(async (response) => {
       const result = await response.json();
@@ -205,9 +211,7 @@ const handlePlaceOrder = async (
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight">
-            Take Order
-          </h1>
+       
 
           <p className="mt-1 text-xs text-slate-400">
             Choose products to add to your order

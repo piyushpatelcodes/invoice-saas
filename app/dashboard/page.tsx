@@ -134,6 +134,7 @@ import { DEMO_MODE_KEY } from "@/constants";
 import { getBusinessDate } from "@/lib/analytics/business-date";
 import { apiRequest } from "@/lib/api-client";
 import { AnalyticsResponse, AnalyticsResponseSchema } from "@/types/shop";
+import AuthRedirectToast from "@/components/auth_components/authRedirectToast";
 
 export default async function DashboardPage() {
   const cookieStore = await cookies();
@@ -282,6 +283,7 @@ export default async function DashboardPage() {
 
   return (
     <>
+    <AuthRedirectToast />
       <section className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
         {/* card1 */}
 

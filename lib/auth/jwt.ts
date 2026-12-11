@@ -64,6 +64,8 @@ export async function verifyAccessToken(token: string) {
 
   return {
     userId: payload.sub,
+    role: payload.role,
+    name: payload.name,
     sessionId: payload.sid,
   };
 }

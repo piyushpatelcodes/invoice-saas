@@ -19,8 +19,10 @@ export interface IOrder {
   orderNumber:number;
   customer:typeof CustomerSchema;
   subtotal: number;
-  discount: number;
-  tax: number;
+  discountType: "percent" | "fixed";
+  discountValue: number;
+  taxType: "percent" | "fixed";
+  taxValue: number;
   total: number;
   discountPercent?: number;
   taxPercent?: number;
@@ -120,17 +122,29 @@ const OrderSchema = new Schema<IOrder>(
       min: 0,
     },
 
-    discount: {
-      type: Number,
-      default: 0,
-      min: 0,
-    },
+    discountType: {
+  type: String,
+  enum: ["percent", "fixed"],
+  default: "percent",
+},
 
-    tax: {
-      type: Number,
-      default: 0,
-      min: 0,
-    },
+discountValue: {
+  type: Number,
+  default: 0,
+  min: 0,
+},
+
+taxType: {
+  type: String,
+  enum: ["percent", "fixed"],
+  default: "percent",
+},
+
+taxValue: {
+  type: Number,
+  default: 0,
+  min: 0,
+},
 
     total: {
       type: Number,

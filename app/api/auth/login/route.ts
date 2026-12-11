@@ -62,7 +62,7 @@ export async function POST(req: Request) {
 
     const membership = await Membership.findOne({
       userId: user._id,
-      // approvalStatus: APPROVAL_STATUS.APPROVED,
+      approvalStatus: APPROVAL_STATUS.APPROVED,
       isActive: true,
     });
 
@@ -75,6 +75,15 @@ export async function POST(req: Request) {
         { status: 403 }
       );
     }
+
+    const lastLoginAt = new Date();
+
+    await User.updateOne(
+      { _id: user._id },
+      {
+        $set: { lastLoginAt },
+      }
+    );
 
     const sessionId =
       crypto.randomUUID();

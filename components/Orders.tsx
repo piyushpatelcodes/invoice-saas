@@ -9,6 +9,7 @@ import {
 } from "react-icons/io5";
 import { OrderItemCard } from "./OrderItemCard";
 import Filters, { FilterState } from "./Filters";
+import { FiRefreshCw } from "react-icons/fi";
 
 const demoOrders = [
   {
@@ -193,8 +194,14 @@ const [pagination, setPagination] = useState({
   currentPage: 1,
   totalPages: 1,
   totalOrders: 0,
-  limit: 10,
+  limit: 8,
 });
+
+const [refreshKey, setRefreshKey] = useState(0);
+
+const handleRefresh = () => {
+  setRefreshKey((prev) => prev + 1);
+};
 
 const [page, setPage] = useState(1);
 const [debouncedSearch, setDebouncedSearch] = useState(
@@ -337,7 +344,7 @@ const handleFilterChange = (filters: FilterState) => {
   appliedFilters.price,
   appliedFilters.dateFrom,
   appliedFilters.dateTo,
-  debouncedSearch, page, pagination.limit]);
+  debouncedSearch, page, pagination.limit,refreshKey]);
 
   // Convert API orders into the format used by the UI.
   const orders: Order[] = isDemoMode
@@ -423,10 +430,27 @@ const handleFilterChange = (filters: FilterState) => {
     >
       {/* ================= MOBILE ================= */}
 
-      <div className="flex items-center justify-between gap-3 px-4 py-4 md:hidden">
         {/* Title */}
-        <h2 className="shrink-0 text-sm font-medium">Recent Orders</h2>
+<div className="flex items-center justify-between gap-3 px-4 py-4 md:hidden">
+  <div className="flex items-center gap-2">
+    <h2 className="shrink-0 text-sm font-medium">Recent Orders</h2>
 
+    <button
+      type="button"
+      onClick={handleRefresh}
+      disabled={loading}
+      title="Refresh orders"
+      aria-label="Refresh orders"
+      className="flex size-7 shrink-0 items-center justify-center rounded-full border border-primary-darkblue/10 text-primary-darkblue/60 transition hover:bg-primary-darkblue/5 disabled:opacity-50"
+    >
+      <FiRefreshCw
+        size={13}
+        className={loading ? "animate-spin" : ""}
+      />
+    </button>
+  </div>
+
+  {/* Keep your existing Mobile pills here */}
         {/* Mobile pills */}
         <nav className="flex shrink-0 items-center gap-1 rounded-full bg-primary-darkblue/10 p-1">
           <button
@@ -476,9 +500,23 @@ const handleFilterChange = (filters: FilterState) => {
       {/* ================= TABLET + DESKTOP ================= */}
       <div className="flex flex-col md:grid grid-cols-[minmax(280px,1fr)_minmax(0,2fr)] gap-6 py-2 px-3 md:pt-20">
         {/* Title */}
-        <h2 className="absolute left-6 top-6 hidden text-lg font-medium md:block">
-          Recent Orders
-        </h2>
+      <div className="absolute left-6 top-6 hidden items-center gap-2 md:flex">
+  <h2 className="text-lg font-medium">Recent Orders</h2>
+
+  <button
+    type="button"
+    onClick={handleRefresh}
+    disabled={loading}
+    title="Refresh orders"
+    aria-label="Refresh orders"
+    className="flex size-8 cursor-pointer shrink-0 items-center justify-center rounded-lg border border-primary-darkblue/10 text-primary-darkblue/50 transition hover:bg-primary-darkblue/5 hover:text-primary-darkblue disabled:opacity-50"
+  >
+    <FiRefreshCw
+      size={13}
+      className={loading ? "animate-spin" : ""}
+    />
+  </button>
+</div>
 
         {/* Top-center notch */}
         <div

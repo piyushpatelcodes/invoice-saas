@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
       phone: user.phone,
       role: membership.role,
       joinedAt: membership.joinedAt,
-      lastLoginAt: membership.lastLoginAt,
+      lastLoginAt: user.lastLoginAt,
     };
 
       if (!shop) {

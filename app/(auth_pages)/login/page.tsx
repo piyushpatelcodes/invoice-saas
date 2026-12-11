@@ -1,7 +1,14 @@
 import LoginForm from "@/components/auth_components/loginModal";
+import { getCurrentUser } from "@/lib/auth/require-auth";
 import Image from "next/image";
+import { redirect } from "next/navigation";
 
-export default function LoginPage() {
+export default async function LoginPage() {
+   const user = await getCurrentUser();
+
+  if (user?.userId) {
+    redirect(`/dashboard?login=already-authenticated&role=${user.role}&name=${user.name}`);
+  }
   return (
     <main className="flex min-h-dvh w-full items-center justify-center px-4 py-8 sm:px-6 sm:py-12">
         <section className="relative mx-auto w-full max-w-[360px] overflow-hidden rounded-2xl  bg-gradient-to-b from-[#17191f] from-0% via-[#202c49] via-50% to-[#2a4382] to-100% text-zinc-100 shadow-[0_16px_40px_rgba(0,0,0,0.24)]">

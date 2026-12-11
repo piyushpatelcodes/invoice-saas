@@ -22,10 +22,10 @@ import {
   FiXCircle,
 } from "react-icons/fi";
 
-import type { Shop, ShopResponse } from "@/types/shop";
+import type { ShopResponse } from "@/types/shop";
 import Image from "next/image";
 
-function formatDate(date: string): string {
+function formatDate(date: string, includeTime = false): string {
   const parsed = new Date(date);
 
   if (Number.isNaN(parsed.getTime())) return "N/A";
@@ -34,6 +34,11 @@ function formatDate(date: string): string {
     day: "2-digit",
     month: "long",
     year: "numeric",
+    ...(includeTime && {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    }),
   }).format(parsed);
 }
 
@@ -169,7 +174,7 @@ export function SectionHeader({
 
 
 export default function ProfilePage() {
-  const [shop, setShop] = useState<Shop | null>(null);
+  const [shop, setShop] = useState<ShopResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -202,7 +207,7 @@ export default function ProfilePage() {
         throw new Error("Invalid shop response received.");
       }
 
-      setShop(result.data);
+      setShop(result);
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") {
         return;
@@ -290,19 +295,19 @@ const handleLogout = async () => {
   }
 
   const address = [
-    shop.address.addressLine1,
-    shop.address.addressLine2,
-    shop.address.city,
-    shop.address.state,
-    shop.address.postalCode,
-    shop.address.country,
+    shop.data.address.addressLine1,
+    shop.data.address.addressLine2,
+    shop.data.address.city,
+    shop.data.address.state,
+    shop.data.address.postalCode,
+    shop.data.address.country,
   ]
     .filter(Boolean)
     .join(", ");
 
 const initials =
-  shop.name.match(/[A-Z]/g)?.slice(0, 2).join("") ||
-  shop.name.trim().slice(0, 2).toUpperCase() ||
+  shop.data.name.match(/[A-Z]/g)?.slice(0, 2).join("") ||
+  shop.data.name.trim().slice(0, 2).toUpperCase() ||
   "S";
 
   return (
@@ -340,10 +345,10 @@ const initials =
               <div className="min-w-0 flex-1 sm:pb-1">
                 <div className="flex flex-wrap items-center text-center md:-translate-y-6  gap-2">
                   <h2 className="break-words text-2xl font-extrabold tracking-tight text-gray-900 dark:text-white sm:text-3xl">
-                    {shop.name}
+                    {shop.data.name}
                   </h2>
 
-                  {shop.isActive ? (
+                  {shop.data.isActive ? (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-700 dark:bg-green-500/10 dark:text-green-400">
                       <FiCheckCircle size={13} />
                       Active
@@ -369,13 +374,13 @@ const initials =
                   </p>
 
                   <p className="max-w-[190px] truncate text-xs font-semibold text-gray-700 dark:text-gray-200">
-                    {shop._id}
+                    {shop.data._id}
                   </p>
                 </div>
 
                 <button
                   onClick={() =>{
-                    navigator.clipboard.writeText(shop._id);
+                    navigator.clipboard.writeText(shop.data._id);
                     toast.success("Copied Shop Id!");}
 
                   }
@@ -392,22 +397,67 @@ const initials =
             <div className="mt-7 flex flex-wrap gap-x-6 gap-y-3 border-t border-gray-100 pt-5 dark:border-gray-800">
               <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
                 <FiCalendar size={15} />
-                Member since {formatDate(shop.createdAt)}
+                Shop Active since {formatDate(shop.data.createdAt)}
+              </div>
+              <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                <FiCalendar size={15} />
+                Member since {formatDate(shop.user.joinedAt)}
               </div>
 
               <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
                 <FiClock size={15} />
-                Updated {formatDate(shop.updatedAt)}
+                Details Updated {formatDate(shop.data.updatedAt)}
+              </div>
+              <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                <FiClock size={15} />
+                Last Login At {formatDate(shop.user.lastLoginAt, true)}
               </div>
             </div>
           </div>
         </section>
 
+        {/* user information */}
+       <section className="rounded-2xl border border-gray-200 p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900 sm:p-7">
+          <SectionHeader
+            icon={FiUserIcon}
+            title="User Contact information"
+            description="Your contact details."
+          />
+
+          <div className="grid gap-3 sm:grid-cols-2">
+             <InfoItem
+              icon={FiMail}
+              label="User Name"
+              value={shop.user.name}
+            />
+
+            <InfoItem
+              icon={FiPhone}
+              label="Role"
+              value={shop.user.role}
+            />
+            <InfoItem
+              icon={FiMail}
+              label="Email address"
+              value={shop.user.email}
+              copyable
+            />
+
+            <InfoItem
+              icon={FiPhone}
+              label="Phone number"
+              value={shop.user.phone}
+              copyable
+            />
+          </div>
+        </section>
+
+
         {/* Contact information */}
         <section className="rounded-2xl border border-gray-200 p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900 sm:p-7">
           <SectionHeader
             icon={FiUserIcon}
-            title="Contact information"
+            title="Shop Contact information"
             description="Your shop's primary contact details."
           />
 
@@ -415,14 +465,14 @@ const initials =
             <InfoItem
               icon={FiMail}
               label="Email address"
-              value={shop.email}
+              value={shop.data.email}
               copyable
             />
 
             <InfoItem
               icon={FiPhone}
               label="Phone number"
-              value={shop.phone}
+              value={shop.data.phone}
               copyable
             />
           </div>
@@ -444,7 +494,7 @@ const initials =
 
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-gray-900 dark:text-white">
-                  {shop.name}
+                  {shop.data.name}
                 </p>
 
                 <p className="mt-2 break-words text-sm leading-7 text-gray-600 dark:text-gray-300">
@@ -474,21 +524,21 @@ const initials =
           <SectionHeader
             icon={FiSettings}
             title="Regional preferences"
-            description="Localization settings used by your shop."
+            description="Localization settings used by your shop.data."
           />
 
           <div className="grid gap-3 sm:grid-cols-2">
             <InfoItem
               icon={FiGlobe}
               label="Currency"
-              value={formatCurrency(shop.currency)}
+              value={formatCurrency(shop.data.currency)}
               copyable
             />
 
             <InfoItem
               icon={FiClock}
               label="Timezone"
-              value={shop.timezone}
+              value={shop.data.timezone}
               copyable
             />
           </div>
@@ -560,7 +610,7 @@ const initials =
           </p>
 
           <p className="text-xs text-gray-400">
-            Last synchronized: {formatDate(shop.updatedAt)}
+            Last synchronized: {formatDate(shop.data.updatedAt)}
           </p>
         </div>
       </div>

@@ -195,8 +195,10 @@ export async function POST(req: Request) {
 
     await connectDB();
 
-    console.log("🚀 ~ POST ~ parsed:", parsed.data)
-    const { items, customer, paymentMethod, discountPercent, taxPercent, notes } =
+    const { items, customer, paymentMethod, discountType,
+  discountValue,
+  taxType,
+  taxValue, notes } =
       parsed.data;
 
     // Aggregate duplicate product IDs to avoid inconsistent line items.
@@ -258,15 +260,17 @@ export async function POST(req: Request) {
       orderItems.reduce((sum, item) => sum + item.total, 0) * 100,
     ) / 100;
 
-    const discount = Math.round(
-      subtotal * (discountPercent / 100) * 100,
-    ) / 100;
+    const discount = discountType === "percent"
+    ?  Math.round(
+      subtotal * (discountValue / 100) * 100,
+    ) / 100 : discountValue;
 
     const taxableAmount = Math.max(0, subtotal - discount);
 
-    const tax = Math.round(
-      taxableAmount * (taxPercent / 100) * 100,
-    ) / 100;
+    const tax = taxType === "percent"
+    ? Math.round(
+      taxableAmount * (taxValue / 100) * 100,
+    ) / 100 : taxValue;
 
     const total = Math.round((taxableAmount + tax) * 100) / 100;
 
@@ -277,15 +281,17 @@ export async function POST(req: Request) {
       { new: true, upsert: true, setDefaultsOnInsert: true },
     );
 
-    console.log("🚀 ~ POST ~ notes:", notes)
     const order = await Order.create({
       shopId,
       orderNumber: counter.seq,
       items: orderItems,
       customer,
       subtotal,
-      discount,
-      tax,
+       discountType,
+  discountValue,
+
+  taxType,
+  taxValue,
       total,
       paymentMethod,
       notes,

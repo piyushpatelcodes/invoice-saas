@@ -31,8 +31,32 @@ export const createOrderSchema = z.strictObject({
   ),
 
   // Percentage discount and tax rates, from 0 to 100.
-  discountPercent: z.number().min(0).max(100).default(0),
-  taxPercent: z.number().min(0).max(100).default(0),
+  // discountPercent: z.number().min(0).max(100).default(0),
+  // taxPercent: z.number().min(0).max(100).default(0),
+
+  discountType: z.enum(["percent", "fixed"]).default("percent"),
+
+  discountValue: z.number().min(0).default(0),
+
+  taxType: z.enum(["percent", "fixed"]).default("percent"),
+
+  taxValue: z.number().min(0).default(0),
+}).superRefine((data, ctx) => {
+  if (data.discountType === "percent" && data.discountValue > 100) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["discountValue"],
+      message: "Discount cannot exceed 100%.",
+    });
+  }
+
+  if (data.taxType === "percent" && data.taxValue > 100) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["taxValue"],
+      message: "Tax cannot exceed 100%.",
+    });
+  }
 });
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;

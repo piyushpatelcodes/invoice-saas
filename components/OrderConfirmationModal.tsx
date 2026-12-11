@@ -22,6 +22,10 @@ export type OrderConfirmationPayload = {
   customerPhone?: string;
   paymentMethod: PaymentMethod;
   notes?: string;
+   discountType: "percent" | "fixed";
+  discountValue: number;
+  taxType: "percent" | "fixed";
+  taxValue: number;
 };
 
 export type OrderItem = {
@@ -44,7 +48,7 @@ type Props = {
   onConfirm: (payload: OrderConfirmationPayload) => void;
 };
 
-type Step = 1 | 2;
+type Step = 1 | 2 | 3;
 
 const currency = (amount: number) =>
   new Intl.NumberFormat("en-IN", {
@@ -74,6 +78,11 @@ export default function OrderConfirmationModal({
   const [customerPhone, setCustomerPhone] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | "">("");
   const [notes, setNotes] = useState("");
+ const [discountType, setDiscountType] = useState<"percent" | "fixed">("percent");
+const [discountValue, setDiscountValue] = useState("0");
+
+const [taxType, setTaxType] = useState<"percent" | "fixed">("percent");
+const [taxValue, setTaxValue] = useState("0");
   const [formError, setFormError] = useState("");
 
   useEffect(() => {
@@ -108,6 +117,27 @@ export default function OrderConfirmationModal({
     0
   );
 
+  const parsedDiscount = Math.max(0, Number(discountValue) || 0);
+const parsedTax = Math.max(0, Number(taxValue) || 0);
+
+const discount =
+  discountType === "percent"
+    ? (subtotal * parsedDiscount) / 100
+    : parsedDiscount;
+
+const discountAmount = Math.min(discount, subtotal);
+
+const taxableAmount = subtotal - discountAmount;
+
+const tax =
+  taxType === "percent"
+    ? (taxableAmount * parsedTax) / 100
+    : parsedTax;
+
+const totalTax = tax;
+
+const grandTotal = taxableAmount + totalTax;
+
   const handleContinue = () => {
     setFormError("");
 
@@ -127,10 +157,33 @@ export default function OrderConfirmationModal({
     setStep(2);
   };
 
+
+  const handleNext = () => {
+  setFormError("");
+
+  if (parsedDiscount < 0 || parsedTax < 0) {
+    setFormError("Discount and tax cannot be negative.");
+    return;
+  }
+
+  if (discountType === "percent" && parsedDiscount > 100) {
+    setFormError("Discount cannot exceed 100%.");
+    return;
+  }
+
+  if (taxType === "percent" && parsedTax > 100) {
+    setFormError("Tax cannot exceed 100%.");
+    return;
+  }
+
+  setStep(3);
+};
+
+
   const handleBack = () => {
     if (isSubmitting) return;
     setFormError("");
-    setStep(1);
+    setStep((prev) => (prev === 3 ? 2 : 1));
   };
 
   const handleConfirm = () => {
@@ -141,6 +194,12 @@ export default function OrderConfirmationModal({
       customerPhone: customerPhone.trim() || undefined,
       paymentMethod,
       notes: notes.trim() || undefined,
+      discountType,
+    discountValue: parsedDiscount,
+
+    taxType,
+    taxValue: parsedTax,
+
     });
   };
 
@@ -217,49 +276,88 @@ export default function OrderConfirmationModal({
         </div>
 
         {/* Step indicator */}
-        <div className="flex items-center gap-3 px-5 py-4 sm:px-6">
-          <div className="flex flex-1 items-center gap-2">
+     <div className="w-full px-4 py-4 sm:px-6 mb-4">
+  <div className="mx-auto flex w-full max-w-md items-center">
+
+    {[
+      { id: 1, label: "Details" },
+      { id: 2, label: "Charges" },
+      { id: 3, label: "Review" },
+    ].map((item, index) => {
+      const isActive = step === item.id;
+      const isCompleted = step > item.id;
+
+      return (
+        <div
+          key={item.id}
+          className={`flex items-center ${
+            index !== 2 ? "flex-1" : "shrink-0"
+          }`}
+        >
+          {/* Step */}
+          <div className="flex shrink-0 flex-col items-center gap-1.5">
+
             <div
-              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                step === 1
-                  ? "bg-blue-600 text-white"
-                  : "bg-emerald-500/15 text-emerald-400"
-              }`}
+              className={`
+                flex h-8 w-8 items-center justify-center
+                rounded-full border text-xs font-bold
+                transition-all duration-300
+                sm:h-9 sm:w-9
+                ${
+                  isActive
+                    ? "border-blue-500 bg-blue-600 text-white shadow-lg shadow-blue-500/20"
+                    : isCompleted
+                      ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-400"
+                      : "border-white/10 bg-white/[0.04] text-white/35"
+                }
+              `}
             >
-              {step === 1 ? "1" : <FiCheckCircle size={15} />}
+              {isCompleted ? (
+                <FiCheckCircle size={16} />
+              ) : (
+                item.id
+              )}
             </div>
 
             <span
-              className={`text-xs font-semibold ${
-                step === 1 ? "text-white" : "text-white/45"
-              }`}
+              className={`
+                whitespace-nowrap text-[10px] font-semibold
+                transition-colors duration-300
+                sm:text-xs
+                ${
+                  isActive
+                    ? "text-white"
+                    : isCompleted
+                      ? "text-emerald-400"
+                      : "text-white/35"
+                }
+              `}
             >
-              Details
+              {item.label}
             </span>
-
-            <div className="h-px flex-1 bg-white/10" />
           </div>
 
-          <div className="flex flex-1 items-center gap-2">
-            <div
-              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                step === 2
-                  ? "bg-blue-600 text-white"
-                  : "bg-white/10 text-white/40"
-              }`}
-            >
-              2
+          {/* Connector */}
+          {index !== 2 && (
+            <div className="mx-2 mb-[18px] h-[2px] min-w-4 flex-1 overflow-hidden rounded-full bg-white/10 sm:mx-4">
+              <div
+                className={`
+                  h-full rounded-full transition-all duration-500
+                  ${
+                    isCompleted
+                      ? "w-full bg-emerald-500"
+                      : "w-0 bg-blue-500"
+                  }
+                `}
+              />
             </div>
-
-            <span
-              className={`text-xs font-semibold ${
-                step === 2 ? "text-white" : "text-white/35"
-              }`}
-            >
-              Review order
-            </span>
-          </div>
+          )}
         </div>
+      );
+    })}
+
+  </div>
+</div>
 
         {/* STEP 1: Customer and payment details */}
         {step === 1 && (
@@ -449,15 +547,195 @@ export default function OrderConfirmationModal({
                   disabled:cursor-not-allowed disabled:opacity-50
                 "
               >
-                Review order
+                Add Tax Charge / Discount
                 <FiArrowRight size={15} />
               </button>
             </div>
           </div>
         )}
 
-        {/* STEP 2: Order review */}
-        {step === 2 && (
+        {/* STEP 2: Additional charges */}
+{step === 2 && (
+  <div className="space-y-5 px-4 pb-5 sm:px-6">
+
+    <div>
+      <h3 className="text-sm font-semibold text-white">
+        Additional charges
+      </h3>
+
+      <p className="mt-1 text-xs text-white/40">
+        Apply discounts and taxes to this order.
+      </p>
+    </div>
+
+    {/* Discount */}
+    <section className="rounded-xl border border-white/10 bg-white/[0.025] p-4">
+
+      <div className="mb-3 flex items-center justify-between">
+        <div>
+          <p className="text-sm font-semibold text-white">
+            Discount
+          </p>
+          <p className="mt-1 text-[11px] text-white/40">
+            Reduce the order amount
+          </p>
+        </div>
+
+        <span className="text-xs font-semibold text-emerald-400">
+          -{currency(discountAmount)}
+        </span>
+      </div>
+
+      <div className="flex gap-2">
+
+        <div className="flex flex-1 items-center rounded-lg border border-white/10 bg-white/[0.04] px-3">
+          <input
+            type="number"
+            min="0"
+            value={discountValue}
+            onChange={(e) => setDiscountValue(e.target.value)}
+            disabled={isSubmitting}
+            className="w-full bg-transparent py-3 text-sm text-white outline-none"
+            placeholder="0"
+          />
+        </div>
+
+        <select
+          value={discountType}
+          onChange={(e) =>
+            setDiscountType(e.target.value as "percent" | "fixed")
+          }
+          disabled={isSubmitting}
+          className="rounded-lg border border-white/10 bg-[#20262c] px-3 text-xs text-white outline-none"
+        >
+          <option value="percent">Percentage (%)</option>
+          <option value="fixed">Fixed (₹)</option>
+        </select>
+      </div>
+
+      {discountType === "percent" && parsedDiscount > 100 && (
+        <p className="mt-2 text-xs text-red-400">
+          Discount cannot exceed 100%.
+        </p>
+      )}
+    </section>
+
+    {/* Tax */}
+    <section className="rounded-xl border border-white/10 bg-white/[0.025] p-4">
+
+      <div className="mb-3 flex items-center justify-between">
+        <div>
+          <p className="text-sm font-semibold text-white">
+            Tax
+          </p>
+          <p className="mt-1 text-[11px] text-white/40">
+            Add tax to the order
+          </p>
+        </div>
+
+        <span className="text-xs font-semibold text-orange-400">
+          +{currency(totalTax)}
+        </span>
+      </div>
+
+      <div className="flex gap-2">
+
+        <div className="flex flex-1 items-center rounded-lg border border-white/10 bg-white/[0.04] px-3">
+          <input
+            type="number"
+            min="0"
+            value={taxValue}
+            onChange={(e) => setTaxValue(e.target.value)}
+            disabled={isSubmitting}
+            className="w-full bg-transparent py-3 text-sm text-white outline-none"
+            placeholder="0"
+          />
+        </div>
+
+        <select
+          value={taxType}
+          onChange={(e) =>
+            setTaxType(e.target.value as "percent" | "fixed")
+          }
+          disabled={isSubmitting}
+          className="rounded-lg border border-white/10 bg-[#20262c] px-3 text-xs text-white outline-none"
+        >
+          <option value="percent">Percentage (%)</option>
+          <option value="fixed">Fixed (₹)</option>
+        </select>
+      </div>
+    </section>
+
+    {/* Preview */}
+    <section className="rounded-xl border border-blue-500/20 bg-blue-500/[0.05] p-4">
+      <p className="mb-3 text-xs font-semibold text-white">
+        Amount preview
+      </p>
+
+      <div className="space-y-2 text-xs">
+        <div className="flex justify-between text-white/50">
+          <span>Subtotal</span>
+          <span>{currency(subtotal)}</span>
+        </div>
+
+        <div className="flex justify-between text-emerald-400">
+          <span>Discount</span>
+          <span>-{currency(discountAmount)}</span>
+        </div>
+
+        <div className="flex justify-between text-orange-400">
+          <span>Tax</span>
+          <span>+{currency(totalTax)}</span>
+        </div>
+
+        <div className="border-t border-white/10 pt-3">
+          <div className="flex justify-between">
+            <span className="font-semibold text-white">
+              Total payable
+            </span>
+
+            <span className="text-lg font-bold text-primary-lightgreen">
+              {currency(grandTotal)}
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    {formError && (
+      <p className="rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+        {formError}
+      </p>
+    )}
+
+    <div className="flex gap-3 pt-1">
+
+      <button
+        type="button"
+        onClick={handleBack}
+        disabled={isSubmitting}
+        className="flex-1 rounded-xl border border-white/10 px-4 py-3 text-xs font-semibold text-white/60 hover:bg-white/5"
+      >
+        <FiArrowLeft className="mr-2 inline" />
+        Back
+      </button>
+
+      <button
+        type="button"
+        onClick={handleNext}
+        disabled={isSubmitting}
+        className="flex-[1.5] rounded-xl bg-blue-600 px-4 py-3 text-xs font-bold text-white hover:bg-blue-500"
+      >
+        Review order
+        <FiArrowRight className="ml-2 inline" />
+      </button>
+
+    </div>
+  </div>
+)}
+
+        {/* STEP 3: Order review */}
+        {step === 3 && (
           <>
             {/* Customer and payment summary */}
             <div className="mx-4 mb-3 rounded-xl border border-white/10 bg-white/[0.025] p-3 sm:mx-6">
@@ -601,31 +879,44 @@ export default function OrderConfirmationModal({
               border-t border-white/10
               bg-white/[0.02] px-4 py-4 sm:px-6
             ">
-              <div className="space-y-3">
-                <div className="flex justify-between gap-3 text-xs text-white/45">
-                  <span>Subtotal ({totalItems} items)</span>
-                  <span className="tabular-nums text-white/70">
-                    {currency(subtotal)}
-                  </span>
-                </div>
+        <div className="space-y-3">
 
-                <div className="flex justify-between gap-3 text-xs text-white/45">
-                  <span>Additional charges</span>
-                  <span className="text-white/60">₹0.00</span>
-                </div>
+  <div className="flex justify-between gap-3 text-xs text-white/45">
+    <span>Subtotal ({totalItems} items)</span>
+    <span className="tabular-nums text-white/70">
+      {currency(subtotal)}
+    </span>
+  </div>
 
-                <div className="my-1 border-t border-dashed border-white/10" />
+  <div className="flex justify-between gap-3 text-xs text-emerald-400">
+    <span>
+      Discount
+      {discountType === "percent" && ` (${parsedDiscount}%)`}
+    </span>
+    <span>-{currency(discountAmount)}</span>
+  </div>
 
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-sm font-semibold text-white">
-                    Total payable
-                  </span>
+  <div className="flex justify-between gap-3 text-xs text-orange-400">
+    <span>
+      Tax
+      {taxType === "percent" && ` (${parsedTax}%)`}
+    </span>
+    <span>+{currency(totalTax)}</span>
+  </div>
 
-                  <span className="text-lg font-bold tabular-nums text-primary-lightgreen sm:text-xl">
-                    {currency(subtotal)}
-                  </span>
-                </div>
-              </div>
+  <div className="my-1 border-t border-dashed border-white/10" />
+
+  <div className="flex items-center justify-between gap-3">
+    <span className="text-sm font-semibold text-white">
+      Total payable
+    </span>
+
+    <span className="text-lg font-bold tabular-nums text-primary-lightgreen sm:text-xl">
+      {currency(grandTotal)}
+    </span>
+  </div>
+
+</div>
 
               {error && (
                 <p className="mt-3 break-words rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-400">
